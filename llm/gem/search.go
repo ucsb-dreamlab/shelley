@@ -103,6 +103,19 @@ func convertSearchResponse(res *gemini.Response) ([]llm.Content, error) {
 			}
 			matches = append(matches, i)
 		}
+		// Vertex AI indexes grounding segments relative to non-thought answer parts
+		// rather than raw candidate parts; resolve against answerParts when the quoted
+		// segment text matches.
+		if len(matches) == 0 && segment.PartIndex != nil && segment.Text != "" &&
+			*segment.PartIndex >= 0 && *segment.PartIndex < len(answerParts) {
+			i := answerParts[*segment.PartIndex]
+			part := candidate.Content.Parts[i]
+			if part.IsText() && !part.Thought && part.Text != "" && start <= len(part.Text) &&
+				endIndex <= len(part.Text) && utf8.ValidString(part.Text[start:endIndex]) &&
+				part.Text[start:endIndex] == segment.Text {
+				matches = append(matches, i)
+			}
+		}
 		if len(matches) != 1 {
 			invalid("byte range does not uniquely identify answer text")
 			continue
