@@ -30,10 +30,15 @@ func supportsServerSideWebSearch(key string) bool {
 
 func maxOutputTokensFor(url, modelName string, configuredMax, fallback int) int {
 	limit, found := modelsdev.LookupOutputLimit(url, modelName)
-	switch modelKeyFor(modelName) {
+	key := modelKeyFor(modelName)
+	switch key {
 	case "gemini-4-argon", "gemini-4-carbon":
 		// The catalog's 32K limit is non-streaming; these adapters always stream.
 		limit, found = 65536, true
+	default:
+		if !found && (strings.HasPrefix(key, "gemini-4-") || strings.HasPrefix(key, "gemini-4.")) {
+			limit, found = 65536, true
+		}
 	}
 	if !found {
 		return cmp.Or(configuredMax, fallback)
@@ -46,12 +51,15 @@ func documentedDefaultReasoningLevel(key string, found, supported bool) string {
 		return "off"
 	}
 	switch key {
-	case "gemini-4-argon", "gemini-4-carbon", "gemini-3.8-flash", "gemini-3.6-flash":
+	case "gemini-4-argon", "gemini-4-carbon", "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite":
 		return "medium"
 	case "gemini-4-neon", "gemini-4-hydrogen", "gemini-3-flash-preview":
 		return "high"
 	case "gemini-2.5-flash-lite":
 		return "off"
+	}
+	if strings.HasPrefix(key, "gemini-4-") || strings.HasPrefix(key, "gemini-4.") {
+		return "medium"
 	}
 	return ""
 }
@@ -67,6 +75,13 @@ type modelThinkingCapabilities struct {
 
 func (s *Service) thinkingCapabilities() (modelThinkingCapabilities, bool) {
 	caps, found := modelsdev.LookupGeminiReasoningCapabilities(s.modelName())
+	if !found && (strings.HasPrefix(s.modelKey(), "gemini-4-") || strings.HasPrefix(s.modelKey(), "gemini-4.")) {
+		caps = modelsdev.ReasoningCapabilities{
+			Supported: true,
+			Levels:    []llm.ThinkingLevel{llm.ThinkingLevelLow, llm.ThinkingLevelMedium, llm.ThinkingLevelHigh},
+		}
+		found = true
+	}
 	result := modelThinkingCapabilities{ReasoningCapabilities: caps}
 	switch s.modelKey() {
 	case "gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.5-flash-lite":
